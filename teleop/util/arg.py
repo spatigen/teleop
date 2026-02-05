@@ -160,6 +160,16 @@ def parse_arguments():
         required=False,
     )
 
+    # async threads for image, depth, robot
+    parser.add_argument(
+        "--sync",
+        action="store",
+        type=bool,
+        help="synchronous writers",
+        default=False,
+        required=False,
+    )
+
     # collect depth image
     parser.add_argument(
         "--raw",

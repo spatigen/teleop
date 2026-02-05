@@ -53,6 +53,7 @@ def init_keyboard_listener():
     events = {}
     events["exit_early"] = False
     events["rerecord_episode"] = False
+    events["in_recording"] = False
     events["stop_recording"] = False
     events["start_recording"] = False
 
@@ -70,9 +71,13 @@ def init_keyboard_listener():
         try:
             if key == keyboard.Key.right:
                 print("Right arrow key pressed. Exiting loop...")
+                events["in_recording"] = False
                 events["exit_early"] = True
             elif key == keyboard.Key.space:
-                if not (events["exit_early"] or events["stop_recording"]):
+                if (
+                    not (events["exit_early"] or events["stop_recording"])
+                    and not events["in_recording"]
+                ):
                     print("Space key pressed. Starting data recording...")
                     events["start_recording"] = True
             elif key == keyboard.Key.left:
@@ -80,10 +85,12 @@ def init_keyboard_listener():
                     "Left arrow key pressed. Exiting loop and rerecord the last episode..."
                 )
                 events["rerecord_episode"] = True
+                events["in_recording"] = False
                 events["exit_early"] = True
             elif key == keyboard.Key.esc:
                 print("Escape key pressed. Stopping data recording...")
                 events["stop_recording"] = True
+                events["in_recording"] = False
                 events["exit_early"] = True
         except Exception as e:
             print(f"Error handling key press: {e}")

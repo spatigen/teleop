@@ -51,7 +51,8 @@ class RosOperator:
     def enable_raw(self, name):
         with self.lock:
             assert not self.record
-            self.writer = HDF5WriterSync(
+            writer_cls = HDF5Writersync if self.args.sync else HDF5WriterAsync
+            self.writer = writer_cls(
                 f"{self.args.root}/{self.args.task}/{name}",
                 w=self.args.width,
                 h=self.args.height,
@@ -67,6 +68,7 @@ class RosOperator:
         with self.lock:
             if not self.record:
                 return
+            self.writer.stopevent()  # thread signals
             self.record = self.writer.record = False
             self.writer.close()
             self.writer = None
@@ -369,10 +371,11 @@ class RosOperator:
         ):
             print("hit the space key to start")
             time.sleep(1)
+        events["in_recording"] = True
         events["start_recording"] = False
 
         if self.args.raw:  # save the raw data
-            self.enable_raw(f"raw_{idx:06d}.h5")
+            self.enable_raw(f"raw_{idx:06d}")
 
         # >>>>>>>>>>> BEGIN
         if not self.args.online:  # do not do online matching
@@ -493,6 +496,12 @@ class RosOperator:
         return steps, actions, eeposes
 
 
+def close_operator(operator):
+    print("try closing all file handlers")
+    if hasattr(operator, "writer") and operator.writer is not None:
+        operator.writer.close()
+
+
 def main():
     args = parse_arguments()
     episode_idx = args.episode_idx
@@ -500,30 +509,32 @@ def main():
     root = os.path.join(args.root, args.task)
     os.makedirs(root, exist_ok=True)
 
-    operator = RosOperator(args)
+    try:
+        operator = RosOperator(args)
 
-    listener, events = init_keyboard_listener()
+        listener, events = init_keyboard_listener()
 
-    while episode_idx < args.episode_max:
-        events["start_recording"] = False
-        if events["stop_recording"]:
-            break
+        while episode_idx < args.episode_max:
+            events["start_recording"] = False
+            if events["stop_recording"]:
+                break
 
-        steps, actions, eeposes = operator.process(events, root, episode_idx)
+            steps, actions, eeposes = operator.process(events, root, episode_idx)
 
-        if len(actions) < 1 and args.online:
-            continue
-        if args.raw:
-            operator.disable_raw()
-        if args.online:
-            path = os.path.join(root, f"align_{episode_idx:06d}.h5")
-            save_data(args, steps, actions, eeposes, path)
-        episode_idx += 1
+            if args.raw:  # ensure this will always be executed to safely close files
+                operator.disable_raw()
+            if len(actions) < 1 and args.online:
+                continue
+            if args.online:
+                path = os.path.join(root, f"align_{episode_idx:06d}")
+                save_data(args, steps, actions, eeposes, path)
+            episode_idx += 1
 
-    if not is_headless() and listener is not None:
-        listener.stop()
-    if hasattr(operator, "writer") and operator.writer:
-        operator.writer.close()
+        if not is_headless() and listener is not None:
+            listener.stop()
+        close_operator(operator)
+    except Exception:
+        close_operator(operator)
 
 
 if __name__ == "__main__":

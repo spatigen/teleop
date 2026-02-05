@@ -55,7 +55,7 @@ def save_data(args, timesteps, actions, eeposes, path):
                 )
 
     t0 = time.time()
-    with h5py.File(f"{path}", "w", rdcc_nbytes=1024**2 * 2) as root:
+    with h5py.File(f"{path}.h5", "w", rdcc_nbytes=1024**2 * 2) as root:
         root.attrs["compress"] = compress > 0
         obs = root.create_group("obs")
         image = obs.create_group("image")

@@ -61,7 +61,7 @@ class HDF5WriterSync:
             )
 
         # create hdf5 writer and initialize necessary space
-        self.raw = h5py.File(f"{path}", "w", rdcc_nbytes=1024**2 * 2)
+        self.raw = h5py.File(f"{path}.h5", "w", rdcc_nbytes=1024**2 * 2)
         self.raw.attrs["compress"] = self.compress > 0
         obs = self.raw.create_group("obs")
         image = obs.create_group("image")
