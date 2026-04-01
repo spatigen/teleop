@@ -522,7 +522,9 @@ def main():
             steps, actions, eeposes = operator.process(events, root, episode_idx)
 
             if args.raw:  # ensure this will always be executed to safely close files
+                events["in_saving"] = True
                 operator.disable_raw()
+                events["in_saving"] = False
             if len(actions) < 1 and args.online:
                 continue
             if args.online:

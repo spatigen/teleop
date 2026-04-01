@@ -513,7 +513,8 @@ class HDF5WriterAsync:
         print(f"\033[32m\nMerging h5 files: {time.time() - t0:.1f}s.\033[0m")
 
         self.print_dshape(self.raw, primary="image", secondary="left", info="base")
-        self.print_dshape(self.raw, primary="depth", secondary="left", info="base")
+        if self.use_depth:
+            self.print_dshape(self.raw, primary="depth", secondary="left", info="base")
 
         t0 = time.time()
         for handler in self._handlers:
