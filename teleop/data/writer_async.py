@@ -348,6 +348,8 @@ class HDF5WriterAsync:
     def append(self, msgs, primary, secondary):
         if primary == "image" or primary == "depth":
             k, ts_list, len_list, raw_list = len(msgs), [], [], []
+            raw_buffer = bytearray() if (self.compress > 0) else None
+
             for msg in msgs:
                 ts = msg.header.stamp
                 ts = int(ts.secs * 1e9 + ts.nsecs)
@@ -360,12 +362,17 @@ class HDF5WriterAsync:
                         ".jpg", raw, [int(cv2.IMWRITE_JPEG_QUALITY), self.compress]
                     )
                     if success:
-                        raw_list.extend(raw)
+                        # raw_list.extend(raw)
+                        raw_buffer.extend(raw.tobytes())
                         len_list.append(len(raw))
                     else:
                         len_list.append(0)
             ts = np.array(ts_list)
-            data = np.stack(raw_list)
+            # data = np.stack(raw_list)
+            if not (self.compress > 0):
+                data = np.stack(raw_list)
+            else:
+                data = np.frombuffer(raw_buffer, dtype=np.uint8)  # .copy() # shared mem
 
             raw = self.raw_v if primary == "image" else self.raw_d
             cnt = raw[f"/obs/{primary}/{secondary}/cnt"][0]
