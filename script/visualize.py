@@ -34,11 +34,11 @@ class HDF5Dataset:
         self.ds = ds
 
     def log_images(
-        self, root, step, compressed=False, raw=False, start=[0, 0], primary="image"
+        self, root, step, compressed=False, raw=False, start=[0, 0, 0], primary="image"
     ):
         if raw:
             ls = []
-            for i, camera_name in enumerate(["left", "right"]):
+            for i, camera_name in enumerate(["left", "right", "front"]):
                 if compressed and primary == "image":
                     s = start[i]
                     l = root[f"/obs/image/{camera_name}/len"][step]
@@ -56,7 +56,7 @@ class HDF5Dataset:
                     )
                     ls.append(0)
             return ls
-        for _, camera_name in enumerate(["left", "right"]):
+        for _, camera_name in enumerate(["left", "right", "front"]):
             if compressed and primary == "image":
                 image = root[f"/obs/image/{camera_name}"][step]
                 length = root[f"/len/image/{camera_name}"][step]
@@ -152,7 +152,7 @@ class HDF5Dataset:
                 continue
             print(f"visualize `{episode}`")
             if name.startswith(("raw", "align_v")):
-                start = [0, 0]
+                start = [0, 0, 0]
                 with h5py.File(episode, "r") as root:
                     compressed = root.attrs.get("compress", False)
                     depth_max_step = 0
@@ -160,10 +160,12 @@ class HDF5Dataset:
                         depth_max_step = min(
                             root["/obs/depth/left/ts"].shape[0],
                             root["/obs/depth/right/ts"].shape[0],
+                            root["/obs/depth/front/ts"].shape[0],
                         )
                     image_max_step = min(
                         root["/obs/image/left/ts"].shape[0],
                         root["/obs/image/right/ts"].shape[0],
+                        root["/obs/image/front/ts"].shape[0],
                     )
                     qpos_max_step = min(
                         root["/act/qpos/left/ts"].shape[0],
@@ -238,10 +240,16 @@ class HDF5Dataset:
                 Vertical(
                     Spatial3DView(name="spatial view", origin="/", contents=["/**"]),
                     blueprint_row_images(
-                        [f"/depth/{camera_name}" for camera_name in ["left", "right"]]
+                        [
+                            f"/depth/{camera_name}"
+                            for camera_name in ["left", "right", "front"]
+                        ]
                     ),
                     blueprint_row_images(
-                        [f"/image/{camera_name}" for camera_name in ["left", "right"]]
+                        [
+                            f"/image/{camera_name}"
+                            for camera_name in ["left", "right", "front"]
+                        ]
                     ),
                     row_shares=[2, 1],
                 ),

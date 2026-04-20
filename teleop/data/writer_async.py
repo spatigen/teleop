@@ -44,8 +44,10 @@ class HDF5WriterAsync:
     def init(self, path, w=640, h=480, dw=640, dh=480):
         self.image_l_deque = deque()
         self.image_r_deque = deque()
+        self.image_f_deque = deque()
         self.depth_l_deque = deque()
         self.depth_r_deque = deque()
+        self.depth_f_deque = deque()
         self.arm_l_deque = deque()
         self.arm_r_deque = deque()
         self.eef_l_deque = deque()
@@ -55,6 +57,7 @@ class HDF5WriterAsync:
             "image": {
                 ("image", "left", self.chunk_size): self.image_l_deque,
                 ("image", "right", self.chunk_size): self.image_r_deque,
+                ("image", "front", self.chunk_size): self.image_f_deque,
             },
             "robot": {
                 ("qpos", "left", self.chunk_size * self.factor): self.arm_l_deque,
@@ -79,6 +82,7 @@ class HDF5WriterAsync:
                     "depth": {
                         ("depth", "left", self.chunk_size): self.depth_l_deque,
                         ("depth", "right", self.chunk_size): self.depth_r_deque,
+                        ("depth", "front", self.chunk_size): self.depth_f_deque,
                     }
                 }
             )
@@ -106,7 +110,7 @@ class HDF5WriterAsync:
         qpos = act.create_group("qpos")
         epos = act.create_group("epos")
         self._handlers.append(self.raw)
-        for key in ["left", "right"]:
+        for key in ["left", "right", "front"]:
             if not (self.compress > 0):
                 _ = image.create_dataset(
                     f"{key}/raw",
@@ -163,6 +167,9 @@ class HDF5WriterAsync:
                 cnt = depth.create_dataset(f"{key}/cnt", (1,), dtype="int64")
                 cnt[0] = 0
 
+            if key == "front":  # does not apply to arms
+                continue
+
             _ = qpos.create_dataset(
                 f"{key}/raw",
                 (0, 7),
@@ -217,7 +224,7 @@ class HDF5WriterAsync:
         obs = self.raw_v.create_group("obs")
         image = obs.create_group("image")
         self._handlers.append(self.raw_v)
-        for key in ["left", "right"]:
+        for key in ["left", "right", "front"]:
             if not (self.compress > 0):
                 _ = image.create_dataset(
                     f"{key}/raw",
@@ -262,7 +269,7 @@ class HDF5WriterAsync:
         obs = self.raw_d.create_group("obs")
         depth = obs.create_group("depth")
         self._handlers.append(self.raw_d)
-        for key in ["left", "right"]:
+        for key in ["left", "right", "front"]:
             _ = depth.create_dataset(
                 f"{key}/raw",
                 (0, dh, dw),
@@ -336,9 +343,21 @@ class HDF5WriterAsync:
         if self.stop_event.is_set():
             return  # accept no more
         if primary == "image":
-            q = self.image_l_deque if secondary == "left" else self.image_r_deque
+            q = (
+                self.image_l_deque
+                if secondary == "left"
+                else (
+                    self.image_r_deque if secondary == "right" else self.image_f_deque
+                )
+            )
         elif primary == "depth":
-            q = self.depth_l_deque if secondary == "left" else self.depth_r_deque
+            q = (
+                self.depth_l_deque
+                if secondary == "left"
+                else (
+                    self.depth_r_deque if secondary == "right" else self.depth_f_deque
+                )
+            )
         elif primary == "qpos":
             q = self.arm_l_deque if secondary == "left" else self.arm_r_deque
         elif primary == "epos":
@@ -500,7 +519,7 @@ class HDF5WriterAsync:
             )
         print(info)
 
-    def close(self):
+    def close(self, save=True):
         self.stopevent()
         t0 = time.time()
         for thread in self._threads:
@@ -533,4 +552,6 @@ class HDF5WriterAsync:
         os.remove(f"{self.path}_v.h5")
         if self.use_depth:
             os.remove(f"{self.path}_d.h5")
+        if not save:  # remove empty file
+            os.remove(f"{self.path}.h5")
         print(f"\033[32m\nPurging h5 files: {time.time() - t0:.1f}s.\033[0m")

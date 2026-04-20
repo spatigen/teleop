@@ -35,8 +35,10 @@ class RosOperator:
         self.bridge = CvBridge()
         self.image_l_deque = deque()
         self.image_r_deque = deque()
+        self.image_f_deque = deque()
         self.depth_l_deque = deque()
         self.depth_r_deque = deque()
+        self.depth_f_deque = deque()
         self.master_arm_l_deque = deque()
         self.master_arm_r_deque = deque()
         self.master_eef_l_deque = deque()
@@ -64,22 +66,27 @@ class RosOperator:
             self.record = self.writer.record = True
             self.writer.start()
 
-    def disable_raw(self):
+    def disable_raw(self, save=True):
         with self.lock:
             if not self.record:
                 return
             self.writer.stopevent()  # thread signals
             self.record = self.writer.record = False
-            self.writer.close()
+            self.writer.close(save=save)
             self.writer = None
 
     def read_frame(self):
         if (
             len(self.image_l_deque) == 0
             or len(self.image_r_deque) == 0
+            or len(self.image_f_deque) == 0
             or (
                 self.args.use_depth
-                and (len(self.depth_l_deque) == 0 or len(self.depth_r_deque) == 0)
+                and (
+                    len(self.depth_l_deque) == 0
+                    or len(self.depth_r_deque) == 0
+                    or len(self.depth_f_deque) == 0
+                )
             )
         ):
             return False
@@ -88,8 +95,10 @@ class RosOperator:
                 [
                     self.image_l_deque[-1].header.stamp.to_sec(),
                     self.image_r_deque[-1].header.stamp.to_sec(),
+                    self.image_f_deque[-1].header.stamp.to_sec(),
                     self.depth_l_deque[-1].header.stamp.to_sec(),
                     self.depth_r_deque[-1].header.stamp.to_sec(),
+                    self.depth_f_deque[-1].header.stamp.to_sec(),
                 ]
             )
         else:
@@ -97,6 +106,7 @@ class RosOperator:
                 [
                     self.image_l_deque[-1].header.stamp.to_sec(),
                     self.image_r_deque[-1].header.stamp.to_sec(),
+                    self.image_f_deque[-1].header.stamp.to_sec(),
                 ]
             )
 
@@ -108,6 +118,11 @@ class RosOperator:
         if (
             len(self.image_r_deque) == 0
             or self.image_r_deque[-1].header.stamp.to_sec() < frame_time
+        ):
+            return False
+        if (
+            len(self.image_f_deque) == 0
+            or self.image_f_deque[-1].header.stamp.to_sec() < frame_time
         ):
             return False
         if (
@@ -140,6 +155,11 @@ class RosOperator:
             or self.depth_r_depth_deque[-1].header.stamp.to_sec() < frame_time
         ):
             return False
+        if self.args.use_depth and (
+            len(self.depth_f_deque) == 0
+            or self.depth_f_depth_deque[-1].header.stamp.to_sec() < frame_time
+        ):
+            return False
 
         ts = {}  # timestamps
 
@@ -156,7 +176,14 @@ class RosOperator:
         stamp = image_r.header.stamp
         stamp_r = int(stamp.secs * 1e9 + stamp.nsecs)
         image_r = self.bridge.imgmsg_to_cv2(image_r, "passthrough")
-        ts["image"] = np.array([stamp_l, stamp_r])
+
+        while self.image_f_deque[0].header.stamp.to_sec() < frame_time:
+            self.image_f_deque.popleft()
+        image_f = self.image_f_deque.popleft()
+        stamp = image_f.header.stamp
+        stamp_f = int(stamp.secs * 1e9 + stamp.nsecs)
+        image_f = self.bridge.imgmsg_to_cv2(image_f, "passthrough")
+        ts["image"] = np.array([stamp_l, stamp_r, stamp_f])
 
         while self.master_arm_l_deque[0].header.stamp.to_sec() < frame_time:
             self.master_arm_l_deque.popleft()
@@ -184,7 +211,7 @@ class RosOperator:
         stamp_r = int(stamp.secs * 1e9 + stamp.nsecs)
         ts["epos"] = np.array([stamp_l, stamp_r])
 
-        depth_l = depth_r = None
+        depth_l = depth_r = depth_f = None
         if self.args.use_depth:
             while self.depth_l_deque[0].header.stamp.to_sec() < frame_time:
                 self.depth_l_deque.popleft()
@@ -196,16 +223,25 @@ class RosOperator:
             while self.depth_r_deque[0].header.stamp.to_sec() < frame_time:
                 self.depth_r_deque.popleft()
             depth_r = self.depth_r_deque.popleft()
-            depth_r = depth_r.header.stamp
+            stamp = depth_r.header.stamp
             stamp_r = int(stamp.secs * 1e9 + stamp.nsecs)
             depth_r = self.bridge.imgmsg_to_cv2(depth_r, "passthrough")
-            ts["depth"] = np.array([stamp_l, stamp_r])
+
+            while self.depth_f_deque[0].header.stamp.to_sec() < frame_time:
+                self.depth_f_deque.popleft()
+            depth_f = self.depth_f_deque.popleft()
+            stamp = depth_f.header.stamp
+            stamp_f = int(stamp.secs * 1e9 + stamp.nsecs)
+            depth_f = self.bridge.imgmsg_to_cv2(depth_f, "passthrough")
+            ts["depth"] = np.array([stamp_l, stamp_r, stamp_f])
 
         return (
             image_l,
             image_r,
+            image_f,
             depth_l,
             depth_r,
+            depth_f,
             master_arm_l,
             master_arm_r,
             master_eef_l,
@@ -233,6 +269,16 @@ class RosOperator:
                 return
             self.writer.cache(msg, "image", "right")
 
+    def image_f_callback(self, msg):
+        if len(self.image_f_deque) >= 2000:
+            self.image_f_deque.popleft()
+        self.image_f_deque.append(msg)
+
+        if self.args.raw:
+            if not self.record:
+                return
+            self.writer.cache(msg, "image", "front")
+
     def depth_l_callback(self, msg):
         if len(self.depth_l_deque) >= 2000:
             self.depth_l_deque.popleft()
@@ -252,6 +298,16 @@ class RosOperator:
             if not self.record:
                 return
             self.writer.cache(msg, "depth", "right")
+
+    def depth_f_callback(self, msg):
+        if len(self.depth_f_deque) >= 2000:
+            self.depth_f_deque.popleft()
+        self.depth_f_deque.append(msg)
+
+        if self.args.raw:
+            if not self.record:
+                return
+            self.writer.cache(msg, "depth", "front")
 
     def master_arm_l_callback(self, msg):
         if len(self.master_arm_l_deque) >= 2000:
@@ -309,6 +365,13 @@ class RosOperator:
             queue_size=1000,
             tcp_nodelay=True,
         )
+        rospy.Subscriber(
+            self.args.image_f_topic,
+            Image,
+            self.image_f_callback,
+            queue_size=1000,
+            tcp_nodelay=True,
+        )
         if self.args.use_depth:
             rospy.Subscriber(
                 self.args.depth_l_topic,
@@ -321,6 +384,13 @@ class RosOperator:
                 self.args.depth_r_topic,
                 Image,
                 self.depth_r_callback,
+                queue_size=1000,
+                tcp_nodelay=True,
+            )
+            rospy.Subscriber(
+                self.args.depth_f_topic,
+                Image,
+                self.depth_f_callback,
                 queue_size=1000,
                 tcp_nodelay=True,
             )
@@ -413,8 +483,10 @@ class RosOperator:
             (
                 image_l,
                 image_r,
+                image_f,
                 depth_l,
                 depth_r,
+                depth_f,
                 master_arm_l,
                 master_arm_r,
                 master_eef_l,
@@ -426,6 +498,7 @@ class RosOperator:
             image_dict = dict()
             image_dict[self.args.camera_names[0]] = image_l
             image_dict[self.args.camera_names[1]] = image_r
+            image_dict[self.args.camera_names[2]] = image_f
 
             obs = collections.OrderedDict()
             obs["image"] = image_dict
@@ -433,6 +506,7 @@ class RosOperator:
                 depth_dict = dict()
                 depth_dict[self.args.camera_names[0]] = depth_l
                 depth_dict[self.args.camera_names[1]] = depth_r
+                depth_dict[self.args.camera_names[2]] = depth_f
                 obs["depth"] = depth_dict
 
             # joint position & end pose
@@ -499,7 +573,7 @@ class RosOperator:
 def close_operator(operator):
     print("try closing all file handlers")
     if hasattr(operator, "writer") and operator.writer is not None:
-        operator.writer.close()
+        operator.writer.close(save=False)
 
 
 def main():
@@ -523,7 +597,7 @@ def main():
 
             if args.raw:  # ensure this will always be executed to safely close files
                 events["in_saving"] = True
-                operator.disable_raw()
+                operator.disable_raw(save=not events["stop_recording"])
                 events["in_saving"] = False
             if len(actions) < 1 and args.online:
                 continue
