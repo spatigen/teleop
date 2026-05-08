@@ -62,7 +62,7 @@ def rearrange(
                         align_group[k1].append(aligned_dict[key_indices])
 
             for k, v in align_group.items():
-                pass #print(k, len(v), v[0].shape)
+                pass  # print(k, len(v), v[0].shape)
 
             for k, v in align_group.items():
                 if k == "image" or k == "depth":
@@ -290,8 +290,7 @@ def offline_align(
                     if k1 == "qpos":
                         data_dict[f"vel_{k2}"] = data[f"{k2}"]["vel"][()]
                         data_dict[f"eff_{k2}"] = data[f"{k2}"]["eff"][()]
-    for k, v in data_dict.items():
-        pass  # print(k, v.shape)
+    new_shapes = {k: v.shape for k, v in data_dict.items()}
     if interp:  # would interpolate qpos/epos/vel/eff
         aligned_dict = align_sensor_data_with_interp(
             max_time_diff_ms=max_time_diff_ms, **data_dict
@@ -300,6 +299,8 @@ def offline_align(
         aligned_dict = align_sensor_data_with_nearest(
             max_time_diff_ms=max_time_diff_ms, **data_dict
         )
+    old_shapes = {k: v.shape for k, v in aligned_dict.items()}
+    print(f"B: {new_shapes}\nE: {old_shapes}")
     return aligned_dict
 
 
@@ -368,9 +369,6 @@ def main():
         interp=args.interp,
         max_time_diff_ms=args.max_time_diff_ms,
     )
-    for k, v in aligned_dict.items():
-        print(k, len(v))
-        pass
     rearrange(
         args.episode_idx,
         root,
