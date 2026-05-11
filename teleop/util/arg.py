@@ -164,7 +164,7 @@ def parse_arguments():
         action="store",
         type=str,
         help="master_eef_l_topic",
-        default="/puppet/ee_euler_left",
+        default="/puppet/euler_left",
         required=False,
     )
     parser.add_argument(
@@ -172,7 +172,7 @@ def parse_arguments():
         action="store",
         type=str,
         help="master_eef_r_topic",
-        default="/puppet/ee_euler_right",
+        default="/puppet/euler_right",
         required=False,
     )
 

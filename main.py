@@ -350,7 +350,7 @@ class RosOperator:
             self.writer.cache(msg, "epos", "right")
 
     def init_ros(self):
-        rospy.init_node("recorder", anonymous=True)
+        rospy.init_node("robot_state_recorder", anonymous=True)
         rospy.Subscriber(
             self.args.image_l_topic,
             Image,

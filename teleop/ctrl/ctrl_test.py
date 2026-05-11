@@ -5,28 +5,33 @@ import cv2
 import copy
 import h5py
 import rospy
+import logging
 import argparse
 import numpy as np
 
 from cv_bridge import CvBridge
 from std_msgs.msg import Header
-from piper_msgs.msg import PosCmd
 from sensor_msgs.msg import Image, JointState
 from geometry_msgs.msg import Twist
 
+logger = logging.getLogger(__name__)
 
-def array_to_stamped_pose(ee, array):
-    ee.x, ee.y, ee.z, ee.roll, ee.pitch, ee.yaw, ee.gripper = array[:7]
+try:
+    from piper_msgs.msg import PosCmd
+except Exception as e:
+    logger.info(f"{e}")
+
+from teleop.util import *
 
 
-def ee_control(args):
-    rospy.init_node("rospy_test_ee_control")
+def ee_ctrl(args):
+    rospy.init_node("euler_ctrl_test")
 
     master_pose_left_publisher = rospy.Publisher(
-        args.master_pose_left_topic, PosCmd, queue_size=10
+        args.master_eef_l_topic, PosCmd, queue_size=10
     )
     master_pose_right_publisher = rospy.Publisher(
-        args.master_pose_right_topic, PosCmd, queue_size=10
+        args.master_eef_r_topic, PosCmd, queue_size=10
     )
 
     ee_state_msg = PosCmd()
@@ -83,14 +88,14 @@ def ee_control(args):
             rate.sleep()
 
 
-def joint_control(args):
-    rospy.init_node("rospy_test_joint_control")
+def joint_ctrl(args):
+    rospy.init_node("joint_ctrl_test")
 
     master_arm_left_publisher = rospy.Publisher(
-        args.master_arm_left_topic, JointState, queue_size=10
+        args.master_arm_l_topic, JointState, queue_size=10
     )
     master_arm_right_publisher = rospy.Publisher(
-        args.master_arm_right_topic, JointState, queue_size=10
+        args.master_arm_r_topic, JointState, queue_size=10
     )
 
     joint_state_msg = JointState()
@@ -157,44 +162,44 @@ def joint_control(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--with_ee_control", action="store_true", help="with_ee_control", required=False
+        "--ee", action="store_true", help="with-eef-control", required=False
     )
     parser.add_argument(
-        "--master_arm_left_topic",
+        "--master_arm_l_topic",
         action="store",
         type=str,
-        help="master_arm_left_topic",
+        help="master_arm_l_topic",
         default="/master/joint_left",
         required=False,
     )
     parser.add_argument(
-        "--master_arm_right_topic",
+        "--master_arm_r_topic",
         action="store",
         type=str,
-        help="master_arm_right_topic",
+        help="master_arm_r_topic",
         default="/master/joint_right",
         required=False,
     )
     parser.add_argument(
-        "--master_pose_left_topic",
+        "--master_eef_l_topic",
         action="store",
         type=str,
-        help="master_pose_left_topic",
-        default="/euler_left",
+        help="master_eef_l_topic",
+        default="/master/euler_left",
         required=False,
     )
     parser.add_argument(
-        "--master_pose_right_topic",
+        "--master_eef_r_topic",
         action="store",
         type=str,
-        help="master_pose_right_topic",
-        default="/euler_right",
+        help="master_eef_r_topic",
+        default="/master/euler_right",
         required=False,
     )
 
     args = parser.parse_args()
-    if args.with_ee_control:
-        ee_control(args)
+    if args.ee:
+        euler_ctrl(args)
     else:
-        joint_control(args)
-    # python tool/control.py --with_ee_control
+        joint_ctrl(args)
+    # python tool/control.py --ee
