@@ -24,7 +24,7 @@ except Exception as e:
 from teleop.util import *
 
 
-def ee_ctrl(args):
+def euler_ctrl(args):
     rospy.init_node("euler_ctrl_test")
 
     master_pose_left_publisher = rospy.Publisher(

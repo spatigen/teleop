@@ -1,17 +1,24 @@
 # coding=utf-8
 import os
-import numpy as np
 import cv2
 import h5py
-import argparse
 import rospy
+import logging
+import argparse
+import numpy as np
 
 from cv_bridge import CvBridge
 from std_msgs.msg import Header
-from piper_msgs.msg import PosCmd
 from geometry_msgs.msg import PoseStamped
 from sensor_msgs.msg import Image, JointState
 from geometry_msgs.msg import Twist
+
+logger = logging.getLogger(__name__)
+
+try:
+    from piper_msgs.msg import PosCmd
+except Exception as e:
+    logger.info(f"{e}")
 
 
 def array_to_stamped_pose(ee, array):
@@ -49,17 +56,17 @@ def load_hdf5(root, episode):
     return qpos, epos, image_dict
 
 
-def ee_control(args):
+def euler_ctrl(args):
     rospy.init_node("replay_node")
     bridge = CvBridge()
     img_left_publisher = rospy.Publisher(args.img_left_topic, Image, queue_size=10)
     img_right_publisher = rospy.Publisher(args.img_right_topic, Image, queue_size=10)
 
     master_pose_left_publisher = rospy.Publisher(
-        args.master_pose_left_topic, PosCmd, queue_size=10
+        args.master_eef_l_topic, PosCmd, queue_size=10
     )
     master_pose_right_publisher = rospy.Publisher(
-        args.master_pose_right_topic, PosCmd, queue_size=10
+        args.master_eef_r_topic, PosCmd, queue_size=10
     )
 
     origin_left = [
@@ -146,17 +153,17 @@ def ee_control(args):
             rate.sleep()
 
 
-def joint_control(args):
+def joint_ctrl(args):
     rospy.init_node("replay_node")
     bridge = CvBridge()
     img_left_publisher = rospy.Publisher(args.img_left_topic, Image, queue_size=10)
     img_right_publisher = rospy.Publisher(args.img_right_topic, Image, queue_size=10)
 
     master_arm_left_publisher = rospy.Publisher(
-        args.master_arm_left_topic, JointState, queue_size=10
+        args.master_arm_l_topic, JointState, queue_size=10
     )
     master_arm_right_publisher = rospy.Publisher(
-        args.master_arm_right_topic, JointState, queue_size=10
+        args.master_arm_r_topic, JointState, queue_size=10
     )
 
     origin_left = [-0.0057, -0.031, -0.0122, -0.032, 0.0099, 0.0179, 0.2279]
@@ -279,35 +286,35 @@ if __name__ == "__main__":
     )
 
     parser.add_argument(
-        "--master_arm_left_topic",
+        "--master_arm_l_topic",
         action="store",
         type=str,
-        help="master_arm_left_topic",
+        help="master_arm_l_topic",
         default="/master/joint_left",
         required=False,
     )
     parser.add_argument(
-        "--master_arm_right_topic",
+        "--master_arm_r_topic",
         action="store",
         type=str,
-        help="master_arm_right_topic",
+        help="master_arm_r_topic",
         default="/master/joint_right",
         required=False,
     )
     parser.add_argument(
-        "--master_pose_left_topic",
+        "--master_eef_l_topic",
         action="store",
         type=str,
-        help="master_pose_left_topic",
-        default="/euler_left",
+        help="master_eef_l_topic",
+        default="/master/euler_left",
         required=False,
     )
     parser.add_argument(
-        "--master_pose_right_topic",
+        "--master_eef_r_topic",
         action="store",
         type=str,
-        help="master_pose_right_topic",
-        default="/euler_right",
+        help="master_eef_r_topic",
+        default="/master/euler_right",
         required=False,
     )
 
@@ -327,15 +334,15 @@ if __name__ == "__main__":
         required=False,
     )
     parser.add_argument(
-        "--with_ee_control",
+        "--ee",
         action="store_true",
         help="control via end-effector",
         required=False,
     )
 
     args = parser.parse_args()
-    if args.with_ee_control:
-        ee_control(args)
+    if args.ee:
+        euler_ctrl(args)
     else:
-        joint_control(args)
-    # python tool/replay.py --root /mnt/som --task passover-0426 --episode align_v0_interp_000000.h5 --with_ee_control --only_pub_master
+        joint_ctrl(args)
+    # python -m teleop.ctrl.replay --root /mnt/som --task passover-test --episode align_v0_interp^C00000.h5 --only_pub_master --ee

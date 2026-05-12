@@ -36,7 +36,9 @@ class H5Writer:
         compress=False,
         use_depth=False,
         chunk_size=128,
+        camera_names={},
     ):
+        self.camera_names = camera_names
         self.chunk_size = chunk_size
         self.use_depth = use_depth
         self.compress = compress
@@ -53,7 +55,7 @@ class H5Writer:
         act = self.raw.create_group("act")
         qpos = act.create_group("qpos")
         epos = act.create_group("epos")
-        for key in ["left", "right", "front"]:
+        for key in self.camera_names:
             if not (self.compress > 0):
                 _ = image.create_dataset(
                     f"{key}/raw",
@@ -94,7 +96,7 @@ class H5Writer:
                 cnt = depth.create_dataset(f"{key}/cnt", (1,), dtype="int64")
                 cnt[0] = 0
 
-            if key == "front":
+            if key not in {"left", "right"}:
                 continue
 
             _ = qpos.create_dataset(
@@ -197,15 +199,29 @@ class H5Writer:
         self.raw.close()
 
 
+def find_nearest_ts(image_x_ts, t_img):
+    idx_x = bisect.bisect_left(image_x_ts, t_img)
+    if idx_x == 0:
+        idx_x = 0
+    elif idx_x >= len(image_x_ts):
+        idx_x = len(image_x_ts) - 1
+    else:
+        time_diff_current = abs(image_x_ts[idx_x] - t_img)
+        time_diff_prev = abs(image_x_ts[idx_x - 1] - t_img)
+        idx_x = idx_x if time_diff_current < time_diff_prev else idx_x - 1
+    t_x = image_x_ts[idx_x]
+    return (idx_x, t_x)
+
+
 def align_sensor_data_with_nearest(
-    image_left_ts: np.ndarray,
-    image_right_ts: np.ndarray,
-    image_front_ts: np.ndarray,
-    qpos_left_ts: np.ndarray,
-    qpos_right_ts: np.ndarray,
-    epos_left_ts: np.ndarray,
-    epos_right_ts: np.ndarray,
+    image_ts: Dict = None,  #
+    depth_ts: Dict = None,  #
+    qpos_left_ts: np.ndarray = None,
+    qpos_right_ts: np.ndarray = None,
+    epos_left_ts: np.ndarray = None,
+    epos_right_ts: np.ndarray = None,
     max_time_diff_ms: float = 16.0,
+    camera_names: Dict = {},
     **kargs,
 ) -> Dict:
     """
@@ -213,9 +229,8 @@ def align_sensor_data_with_nearest(
     Returns indices of nearest robot data for each image timestamp.
 
     Args:
-        image_left_ts: timestamps for left camera (baseline, ~30Hz)
-        image_right_ts: timestamps for right camera
-        image_front_ts: timestamps for front camera
+        image_ts: timestamps for {left, right, front, back} cameras (images at ~30Hz)
+        depth_ts: timestamps for {left, right, front, back} cameras (images at ~30Hz)
         qpos_left_ts: timestamps for left arm joints (200Hz)
         qpos_right_ts: timestamps for right arm joints (200Hz)
         epos_left_ts: timestamps for left arm end-effector (200Hz)
@@ -225,21 +240,17 @@ def align_sensor_data_with_nearest(
     Returns:
         Dictionary with aligned indices for all streams
     """
-
+    BS_KEY = "left"
     # Find common time range across all streams
     start_time = max(
-        image_left_ts[0],
-        image_right_ts[0],
-        image_front_ts[0],
+        max(v[0] for v in image_ts.values()),
         qpos_left_ts[0],
         qpos_right_ts[0],
         epos_left_ts[0],
         epos_right_ts[0],
     )
     end_time = min(
-        image_left_ts[-1],
-        image_right_ts[-1],
-        image_front_ts[-1],
+        max(v[-1] for v in image_ts.values()),
         qpos_left_ts[-1],
         qpos_right_ts[-1],
         epos_left_ts[-1],
@@ -247,44 +258,28 @@ def align_sensor_data_with_nearest(
     )
 
     aligned_indices = {
-        "image_left_indices": [],
-        "image_right_indices": [],
-        "image_front_indices": [],
         "qpos_left_indices": [],
         "qpos_right_indices": [],
         "epos_left_indices": [],
         "epos_right_indices": [],
         "timestamps": [],
     }
+    for k in image_ts:
+        aligned_indices[f"image_{k}_indices"] = []
 
-    for i, t_img in enumerate(image_left_ts):
+    for i, t_img in enumerate(image_ts[BS_KEY]):
         # Check if this timestamp is within all streams' valid range
         if t_img < start_time or t_img > end_time:
             continue
 
-        # Find nearest image_right timestamp using bisect
-        idx_r = bisect.bisect_left(image_right_ts, t_img)
-        if idx_r == 0:
-            idx_r = 0
-        elif idx_r >= len(image_right_ts):
-            idx_r = len(image_right_ts) - 1
-        else:
-            time_diff_current = abs(image_right_ts[idx_r] - t_img)
-            time_diff_prev = abs(image_right_ts[idx_r - 1] - t_img)
-            idx_r = idx_r if time_diff_current < time_diff_prev else idx_r - 1
-        t_r = image_right_ts[idx_r]
-
-        # Find nearest image_front timestamp using bisect
-        idx_f = bisect.bisect_left(image_front_ts, t_img)
-        if idx_f == 0:
-            idx_f = 0
-        elif idx_f >= len(image_front_ts):
-            idx_f = len(image_front_ts) - 1
-        else:
-            time_diff_current = abs(image_front_ts[idx_f] - t_img)
-            time_diff_prev = abs(image_front_ts[idx_f - 1] - t_img)
-            idx_f = idx_f if time_diff_current < time_diff_prev else idx_f - 1
-        t_f = image_front_ts[idx_f]
+        # Find nearest image_x timestamp
+        idx_dict, time_diffs = {BS_KEY: i}, []
+        for k, v in image_ts.items():
+            if k == BS_KEY:
+                continue
+            idx, ts = find_nearest_ts(v, t_img)
+            time_diffs.append(abs(ts - t_img))
+            idx_dict[k] = idx
 
         # Find nearest qpos_left index using bisect
         idx_ql = bisect.bisect_left(qpos_left_ts, t_img)
@@ -335,9 +330,7 @@ def align_sensor_data_with_nearest(
         t_er = epos_right_ts[idx_er]
 
         # Check if all streams are within time tolerance
-        time_diffs = [
-            abs(t_r - t_img),
-            abs(t_f - t_img),
+        time_diffs += [
             abs(t_ql - t_img),
             abs(t_qr - t_img),
             abs(t_el - t_img),
@@ -345,14 +338,14 @@ def align_sensor_data_with_nearest(
         ]
 
         if max(time_diffs) <= max_time_diff_ms:
-            aligned_indices["image_left_indices"].append(i)
-            aligned_indices["image_right_indices"].append(idx_r)
-            aligned_indices["image_front_indices"].append(idx_f)
             aligned_indices["qpos_left_indices"].append(idx_ql)
             aligned_indices["qpos_right_indices"].append(idx_qr)
             aligned_indices["epos_left_indices"].append(idx_el)
             aligned_indices["epos_right_indices"].append(idx_er)
             aligned_indices["timestamps"].append(t_img)
+
+            for k, v in idx_dict.items():
+                aligned_indices[f"image_{k}_indices"].append(v)
 
     # Convert to numpy arrays
     for key in aligned_indices:
@@ -362,31 +355,30 @@ def align_sensor_data_with_nearest(
 
 
 def align_sensor_data_with_interp(
-    image_left_ts: np.ndarray,
-    image_right_ts: np.ndarray,
-    image_front_ts: np.ndarray,
-    qpos_left_ts: np.ndarray,
-    qpos_right_ts: np.ndarray,
-    epos_left_ts: np.ndarray,
-    epos_right_ts: np.ndarray,
-    qpos_left: np.ndarray,
-    qpos_right: np.ndarray,
-    epos_left: np.ndarray,
-    epos_right: np.ndarray,
+    image_ts: Dict = None,  #
+    depth_ts: Dict = None,  #
+    qpos_left_ts: np.ndarray = None,
+    qpos_right_ts: np.ndarray = None,
+    epos_left_ts: np.ndarray = None,
+    epos_right_ts: np.ndarray = None,
+    qpos_left: np.ndarray = None,
+    qpos_right: np.ndarray = None,
+    epos_left: np.ndarray = None,
+    epos_right: np.ndarray = None,
     vel_left: np.ndarray = None,
     vel_right: np.ndarray = None,
     eff_left: np.ndarray = None,
     eff_right: np.ndarray = None,
     max_time_diff_ms: float = 16.0,
+    camera_names: Dict = {},
 ) -> Dict:
     """
     Align timestamps from sensor streams (3 cameras, 2 robot arms) to image stream.
     Interpolates joint positions, end-effector positions, velocities, and efforts to match image timestamps.
 
     Args:
-        image_left_ts: timestamps for left camera (images at ~30Hz)
-        image_right_ts: timestamps for right camera
-        image_front_ts: timestamps for front camera
+        image_ts: timestamps for {left, right, front, back} cameras (images at ~30Hz)
+        depth_ts: timestamps for {left, right, front, back} cameras (images at ~30Hz)
         qpos_left_ts: timestamps for left arm joints (200Hz)
         qpos_right_ts: timestamps for right arm joints (200Hz)
         epos_left_ts: timestamps for left arm end-effector (200Hz)
@@ -408,20 +400,17 @@ def align_sensor_data_with_interp(
     # Note: vel_left/right and eff_left/right share timestamps with qpos_left/right_ts
     # So we use the same timestamps for interpolation
 
+    BS_KEY = "left"
     # Find common time range across all streams
     start_time = max(
-        image_left_ts[0],
-        image_right_ts[0],
-        image_front_ts[0],
+        max(v[0] for v in image_ts.values()),
         qpos_left_ts[0],
         qpos_right_ts[0],
         epos_left_ts[0],
         epos_right_ts[0],
     )
     end_time = min(
-        image_left_ts[-1],
-        image_right_ts[-1],
-        image_front_ts[-1],
+        max(v[-1] for v in image_ts.values()),
         qpos_left_ts[-1],
         qpos_right_ts[-1],
         epos_left_ts[-1],
@@ -504,9 +493,6 @@ def align_sensor_data_with_interp(
     )
 
     aligned_data = {
-        "image_left_indices": [],
-        "image_right_indices": [],
-        "image_front_indices": [],
         "timestamps": [],
         "qpos_left": [],
         "qpos_right": [],
@@ -517,25 +503,25 @@ def align_sensor_data_with_interp(
         "eff_left": [],
         "eff_right": [],
     }
+    for k in image_ts:
+        aligned_data[f"image_{k}_indices"] = []
 
-    for i, t_img in enumerate(image_left_ts):
+    for i, t_img in enumerate(image_ts[BS_KEY]):
         # Check if this timestamp is within all streams' valid range
         if t_img < start_time or t_img > end_time:
             continue
 
-        # Find nearest image_right timestamp
-        idx_r = np.argmin(np.abs(image_right_ts - t_img))
-        t_r = image_right_ts[idx_r]
-
-        # Find nearest image_front timestamp
-        idx_f = np.argmin(np.abs(image_front_ts - t_img))
-        t_f = image_front_ts[idx_f]
+        # Find nearest image_x timestamp
+        idx_dict, time_diffs = {BS_KEY: i}, []
+        for k, v in image_ts.items():
+            if k == BS_KEY:
+                continue
+            idx, ts = find_nearest_ts(v, t_img)
+            time_diffs.append(abs(ts - t_img))
+            idx_dict[k] = idx
 
         # Check if all images are within time tolerance
-        time_diff_r = abs(t_r - t_img)
-        time_diff_f = abs(t_f - t_img)
-
-        if time_diff_r <= max_time_diff_ms and time_diff_f <= max_time_diff_ms:
+        if max(time_diffs) <= max_time_diff_ms:
             # Interpolate all robot data to the image timestamp
             qpos_left_interpolated = qpos_left_interp(t_img)
             qpos_right_interpolated = qpos_right_interp(t_img)
@@ -547,9 +533,6 @@ def align_sensor_data_with_interp(
             epos_right_interpolated = epos_right_interp(t_img)
 
             aligned_data["timestamps"].append(t_img)
-            aligned_data["image_left_indices"].append(i)
-            aligned_data["image_right_indices"].append(idx_r)
-            aligned_data["image_front_indices"].append(idx_f)
             aligned_data["qpos_left"].append(qpos_left_interpolated)
             aligned_data["qpos_right"].append(qpos_right_interpolated)
             aligned_data["epos_left"].append(epos_left_interpolated)
@@ -558,6 +541,9 @@ def align_sensor_data_with_interp(
             aligned_data["vel_right"].append(vel_right_interpolated)
             aligned_data["eff_left"].append(eff_left_interpolated)
             aligned_data["eff_right"].append(eff_right_interpolated)
+
+            for k, v in idx_dict.items():
+                aligned_data[f"image_{k}_indices"].append(v)
 
     # Convert lists to arrays
     for k, v in aligned_data.items():

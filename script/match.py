@@ -24,6 +24,7 @@ def rearrange(
     dh=480,
     dw=640,
     chunk_size=128,
+    camera_names={},
     interp=False,
     mode="first",
 ):
@@ -41,12 +42,13 @@ def rearrange(
             compress=compress,
             use_depth=use_depth,
             chunk_size=chunk_size,
+            camera_names=camera_names,
         )
         try:
             align_group = defaultdict(list)
-            camera_name = ["left", "right", "front"]
+            camera_names = list(camera_names)  # ordered
             for k1 in ["qpos", "epos", "image", "depth"]:
-                for k2 in camera_name:
+                for k2 in camera_names:
                     key = f"{k1}_{k2}"
                     key_indices = f"{key}_indices"
                     a = key in aligned_dict
@@ -72,8 +74,8 @@ def rearrange(
                         [[] for _ in range(len(v))],
                     )
                     for _, indices in enumerate(zip(*v)):
-                        ts, lens, data = [[] for _ in range(len(v))]
-                        for c, i in zip(camera_name, indices):
+                        ts, lens, data = [[] for _ in range(3)]
+                        for c, i in zip(camera_names, indices):
                             ts.append(root[f"/obs/{k}/{c}/ts"][i])
                             if not compress or k == "depth":
                                 data.append(root[f"/obs/{k}/{c}/raw"][i])
@@ -102,7 +104,7 @@ def rearrange(
                                     ]  # (2, l_1 + l_2 + ... + l_C)
                                 ),
                             )
-                            for i, cname in enumerate(camera_name):
+                            for i, cname in enumerate(camera_names):
                                 writer.append(msg, k, cname, ichunk=i)
                             ts_batch, len_batch, data_batch = (
                                 [],
@@ -123,7 +125,7 @@ def rearrange(
                                 ]  # (2, l_1 + l_2 + ... + l_C)
                             ),
                         )
-                        for i, cname in enumerate(camera_name):
+                        for i, cname in enumerate(camera_names):
                             writer.append(msg, k, cname, ichunk=i)
                 elif k == "qpos" and interp:
                     timestamps = aligned_dict["timestamps"]
@@ -264,10 +266,11 @@ def rearrange(
 def offline_align(
     episode_idx, root, itype="raw", base="image", interp=True, max_time_diff_ms=25
 ):
-    fpath = f"{root}/{itype}_{episode_idx:06d}.h5"
+    data_dict = {"image_ts": {}, "depth_ts": {}}
 
-    data_dict = {}
+    fpath = f"{root}/{itype}_{episode_idx:06d}.h5"
     with h5py.File(f"{fpath}", "r") as root:
+        camera_names = set(root["/obs/image"].keys())
         for k1 in ["qpos", "epos", "image", "depth"]:
             if k1 == "qpos":
                 data = root["/act/qpos"]
@@ -279,29 +282,37 @@ def offline_align(
                 data = root["/obs/depth"]
             else:
                 continue
-            for k2 in ["left", "right", "front"]:
-                if k1 in ["qpos", "epos"] and k2 in ["front"]:
+            for k2 in camera_names:
+                if k1 in {"qpos", "epos"} and k2 not in {"left", "right"}:
                     continue  # front arm? not such a thing
-                data_dict[f"{k1}_{k2}_ts"] = (
-                    data[f"{k2}"]["ts"][()] / 1e6
-                )  # nanoseconds to milliseconds
+                if k1 in {"image", "depth"}:
+                    data_dict[f"{k1}_ts"][k2] = (
+                        data[f"{k2}"]["ts"][()] / 1e6
+                    )  # nanoseconds to milliseconds
+                else:
+                    data_dict[f"{k1}_{k2}_ts"] = (
+                        data[f"{k2}"]["ts"][()] / 1e6
+                    )  # nanoseconds to milliseconds
                 if k1 in ["qpos", "epos"]:  # extract q/e-pos
                     data_dict[f"{k1}_{k2}"] = data[f"{k2}"]["raw"][()]
                     if k1 == "qpos":
                         data_dict[f"vel_{k2}"] = data[f"{k2}"]["vel"][()]
                         data_dict[f"eff_{k2}"] = data[f"{k2}"]["eff"][()]
-    new_shapes = {k: v.shape for k, v in data_dict.items()}
+    new_shapes = {
+        k: {kk: vv.shape for kk, vv in v.items()} if isinstance(v, dict) else v.shape
+        for k, v in data_dict.items()
+    }
     if interp:  # would interpolate qpos/epos/vel/eff
         aligned_dict = align_sensor_data_with_interp(
-            max_time_diff_ms=max_time_diff_ms, **data_dict
+            max_time_diff_ms=max_time_diff_ms, camera_names=camera_names, **data_dict
         )
     else:
         aligned_dict = align_sensor_data_with_nearest(
-            max_time_diff_ms=max_time_diff_ms, **data_dict
+            max_time_diff_ms=max_time_diff_ms, camera_names=camera_names, **data_dict
         )
     old_shapes = {k: v.shape for k, v in aligned_dict.items()}
     print(f"B: {new_shapes}\nE: {old_shapes}")
-    return aligned_dict
+    return aligned_dict, camera_names
 
 
 def main():
@@ -362,7 +373,7 @@ def main():
     args.mode = "interp" if args.interp else "nearest"
 
     root = f"{args.root}/{args.task}"
-    aligned_dict = offline_align(
+    aligned_dict, camera_names = offline_align(
         args.episode_idx,
         root,
         itype=args.itype,
@@ -375,6 +386,7 @@ def main():
         aligned_dict,
         itype=args.itype,
         otype=f"{args.otype}_{args.mode}",
+        camera_names=camera_names,
         interp=args.interp,
         dh=400,
     )

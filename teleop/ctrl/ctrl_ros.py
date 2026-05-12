@@ -238,10 +238,10 @@ class RosOperator:
         )
         self.puppet_arm_publish_thread.start()
 
-    def get_frame(self):
+    def read_frame(self):
         if any(len(self.image_deques[name]) == 0 for name in self.args.camera_names):
             return False
-        if self.args.use_depth_image:
+        if self.args.use_depth:
             if any(
                 len(self.depth_deques[name]) == 0 for name in self.args.camera_names
             ):
@@ -251,7 +251,7 @@ class RosOperator:
             self.image_deques[name][-1].header.stamp.to_sec()
             for name in self.args.camera_names
         ]
-        if self.args.use_depth_image:
+        if self.args.use_depth:
             frametime.extend(
                 [
                     self.depth_deques[name][-1].header.stamp.to_sec()
@@ -261,18 +261,14 @@ class RosOperator:
         frametime = min(frametime)
 
         if any(
-            [
-                self.image_deques[name][-1].header.stamp.to_sec() < frametime
-                for name in self.args.camera_names
-            ]
+            self.image_deques[name][-1].header.stamp.to_sec() < frametime
+            for name in self.args.camera_names
         ):
             return False
-        if self.args.use_depth_image:
+        if self.args.use_depth:
             if any(
-                [
-                    self.depth_deques[name][-1].header.stamp.to_sec() < frametime
-                    for name in self.args.camera_names
-                ]
+                self.depth_deques[name][-1].header.stamp.to_sec() < frametime
+                for name in self.args.camera_names
             ):
                 return False
 
@@ -301,7 +297,7 @@ class RosOperator:
             )
 
         depth_dict = {}
-        if self.args.use_depth_image:
+        if self.args.use_depth:
             for name in self.args.camera_names:
                 while self.depth_deques[name][0].header.stamp.to_sec() < frametime:
                     self.depth_deques[name].popleft()
@@ -392,7 +388,7 @@ class RosOperator:
         for name in self.args.camera_names:
             topic, callback = self.image_topics[name]
             rospy.Subscriber(topic, Image, callback, queue_size=1000, tcp_nodelay=True)
-        if self.args.use_depth_image:
+        if self.args.use_depth:
             for name in self.args.camera_names:
                 topic, callback = self.depth_topics[name]
                 rospy.Subscriber(

@@ -86,7 +86,7 @@ def parse_arguments():
         action="store",
         type=str,
         help="camera_names",
-        default=["left", "right", "front"],
+        default=["left", "right", "front", "back"],
         required=False,
     )
 
@@ -115,6 +115,14 @@ def parse_arguments():
         default="/camera_f/color/image_raw",
         required=False,
     )
+    parser.add_argument(
+        "--image_b_topic",
+        action="store",
+        type=str,
+        help="image_b_topic",
+        default="/camera_b/color/image_raw",
+        required=False,
+    )
 
     # topic name of depth image
     parser.add_argument(
@@ -139,6 +147,14 @@ def parse_arguments():
         type=str,
         help="depth_f_topic",
         default="/camera_f/depth/image_raw",
+        required=False,
+    )
+    parser.add_argument(
+        "--depth_b_topic",
+        action="store",
+        type=str,
+        help="depth_b_topic",
+        default="/camera_b/depth/image_raw",
         required=False,
     )
 

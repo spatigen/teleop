@@ -24,7 +24,9 @@ class HDF5WriterAsync:
         chunk_size=128,
         compress=False,
         use_depth=False,
+        camera_names={},
     ):
+        self.camera_names = camera_names
         self.chunk_size = chunk_size
         self.use_depth = use_depth
         self.compress = compress
@@ -45,19 +47,37 @@ class HDF5WriterAsync:
         self.image_l_deque = deque()
         self.image_r_deque = deque()
         self.image_f_deque = deque()
+        self.image_b_deque = deque()
         self.depth_l_deque = deque()
         self.depth_r_deque = deque()
         self.depth_f_deque = deque()
+        self.depth_b_deque = deque()
         self.arm_l_deque = deque()
         self.arm_r_deque = deque()
         self.eef_l_deque = deque()
         self.eef_r_deque = deque()
+
+        self.deques = {
+            "image": {
+                "left": self.image_l_deque,
+                "right": self.image_r_deque,
+                "front": self.image_f_deque,
+                "back": self.image_b_deque,
+            },
+            "depth": {
+                "left": self.depth_l_deque,
+                "right": self.depth_r_deque,
+                "front": self.depth_f_deque,
+                "back": self.depth_b_deque,
+            },
+        }
 
         self.queues = {
             "image": {
                 ("image", "left", self.chunk_size): self.image_l_deque,
                 ("image", "right", self.chunk_size): self.image_r_deque,
                 ("image", "front", self.chunk_size): self.image_f_deque,
+                ("image", "back", self.chunk_size): self.image_b_deque,
             },
             "robot": {
                 ("qpos", "left", self.chunk_size * self.factor): self.arm_l_deque,
@@ -83,6 +103,7 @@ class HDF5WriterAsync:
                         ("depth", "left", self.chunk_size): self.depth_l_deque,
                         ("depth", "right", self.chunk_size): self.depth_r_deque,
                         ("depth", "front", self.chunk_size): self.depth_f_deque,
+                        ("depth", "back", self.chunk_size): self.depth_b_deque,
                     }
                 }
             )
@@ -110,7 +131,7 @@ class HDF5WriterAsync:
         qpos = act.create_group("qpos")
         epos = act.create_group("epos")
         self._handlers.append(self.raw)
-        for key in ["left", "right", "front"]:
+        for key in self.camera_names:
             if not (self.compress > 0):
                 _ = image.create_dataset(
                     f"{key}/raw",
@@ -167,7 +188,7 @@ class HDF5WriterAsync:
                 cnt = depth.create_dataset(f"{key}/cnt", (1,), dtype="int64")
                 cnt[0] = 0
 
-            if key == "front":  # does not apply to arms
+            if key not in {"left", "right"}:  # does not apply to arms
                 continue
 
             _ = qpos.create_dataset(
@@ -224,7 +245,7 @@ class HDF5WriterAsync:
         obs = self.raw_v.create_group("obs")
         image = obs.create_group("image")
         self._handlers.append(self.raw_v)
-        for key in ["left", "right", "front"]:
+        for key in self.camera_names:
             if not (self.compress > 0):
                 _ = image.create_dataset(
                     f"{key}/raw",
@@ -269,7 +290,7 @@ class HDF5WriterAsync:
         obs = self.raw_d.create_group("obs")
         depth = obs.create_group("depth")
         self._handlers.append(self.raw_d)
-        for key in ["left", "right", "front"]:
+        for key in self.camera_names:
             _ = depth.create_dataset(
                 f"{key}/raw",
                 (0, dh, dw),
@@ -342,22 +363,8 @@ class HDF5WriterAsync:
     def cache(self, msg, primary, secondary):
         if self.stop_event.is_set():
             return  # accept no more
-        if primary == "image":
-            q = (
-                self.image_l_deque
-                if secondary == "left"
-                else (
-                    self.image_r_deque if secondary == "right" else self.image_f_deque
-                )
-            )
-        elif primary == "depth":
-            q = (
-                self.depth_l_deque
-                if secondary == "left"
-                else (
-                    self.depth_r_deque if secondary == "right" else self.depth_f_deque
-                )
-            )
+        if primary in {"image", "depth"}:
+            q = self.deques[primary][secondary]
         elif primary == "qpos":
             q = self.arm_l_deque if secondary == "left" else self.arm_r_deque
         elif primary == "epos":

@@ -43,6 +43,10 @@ def save_data(args, timesteps, actions, eeposes, path):
         data_dict["/eepose"].append(eepose)
 
         for k, v in ts.observation["ts"].items():
+            if k in {"image", "depth"}:
+                v = np.array(v[camera_name] for camera_name in args.camera_names)
+            else:
+                v = np.array(v["raw"])
             data_dict[f"/ts/{k}"].append(v)
 
         for camera_name in args.camera_names:
@@ -127,7 +131,8 @@ def save_data(args, timesteps, actions, eeposes, path):
         _ = root.create_dataset("eepose", (data_size, 14))
         ts = root.create_group("ts")
         for ts_name in ts_names:
-            _ = ts.create_dataset(ts_name, (data_size, 2), dtype="int64")
+            N = len(args.camera_names) if ts_name in {"image", "depth"} else 2
+            _ = ts.create_dataset(ts_name, (data_size, N), dtype="int64")
 
         for name, array in data_dict.items():
             root[name][...] = array

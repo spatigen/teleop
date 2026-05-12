@@ -34,11 +34,18 @@ class HDF5Dataset:
         self.ds = ds
 
     def log_images(
-        self, root, step, compressed=False, raw=False, start=[0, 0, 0], primary="image"
+        self,
+        root,
+        step,
+        compressed=False,
+        raw=False,
+        start=[0, 0, 0],
+        primary="image",
+        camera_names={},
     ):
         if raw:
             ls = []
-            for i, camera_name in enumerate(["left", "right", "front"]):
+            for i, camera_name in enumerate(camera_names):
                 if compressed and primary == "image":
                     s = start[i]
                     l = root[f"/obs/image/{camera_name}/len"][step]
@@ -56,7 +63,7 @@ class HDF5Dataset:
                     )
                     ls.append(0)
             return ls
-        for _, camera_name in enumerate(["left", "right", "front"]):
+        for _, camera_name in enumerate(camera_names):
             if compressed and primary == "image":
                 image = root[f"/obs/image/{camera_name}"][step]
                 length = root[f"/len/image/{camera_name}"][step]
@@ -152,20 +159,19 @@ class HDF5Dataset:
                 continue
             print(f"visualize `{episode}`")
             if name.startswith(("raw", "align_v")):
-                start = [0, 0, 0]
                 with h5py.File(episode, "r") as root:
                     compressed = root.attrs.get("compress", False)
+                    camera_names = list(root["/obs/image"].keys())
+                    start = [0] * len(camera_names)
                     depth_max_step = 0
                     if "depth" in root["/obs"]:
                         depth_max_step = min(
-                            root["/obs/depth/left/ts"].shape[0],
-                            root["/obs/depth/right/ts"].shape[0],
-                            root["/obs/depth/front/ts"].shape[0],
+                            root[f"/obs/depth/{camera_name}/ts"].shape[0]
+                            for camera_name in camera_names
                         )
                     image_max_step = min(
-                        root["/obs/image/left/ts"].shape[0],
-                        root["/obs/image/right/ts"].shape[0],
-                        root["/obs/image/front/ts"].shape[0],
+                        root[f"/obs/image/{camera_name}/ts"].shape[0]
+                        for camera_name in camera_names
                     )
                     qpos_max_step = min(
                         root["/act/qpos/left/ts"].shape[0],
@@ -189,6 +195,7 @@ class HDF5Dataset:
                                 raw=True,
                                 start=start,
                                 primary="image",
+                                camera_names=camera_names,
                             )
                             start = list(x + y for x, y in zip(start, lengths))
                         if step < depth_max_step:
@@ -201,6 +208,7 @@ class HDF5Dataset:
                                 raw=True,
                                 start=start,
                                 primary="depth",
+                                camera_names=camera_names,
                             )
                         if step < qpos_max_step:
                             ns = root["/act/qpos/left/ts"][i]
@@ -235,21 +243,16 @@ class HDF5Dataset:
             TextDocumentView,
         )
 
+        camera_names = ["left", "right", "front", "back"]
         return Blueprint(
             Horizontal(
                 Vertical(
                     Spatial3DView(name="spatial view", origin="/", contents=["/**"]),
                     blueprint_row_images(
-                        [
-                            f"/depth/{camera_name}"
-                            for camera_name in ["left", "right", "front"]
-                        ]
+                        [f"/depth/{camera_name}" for camera_name in camera_names]
                     ),
                     blueprint_row_images(
-                        [
-                            f"/image/{camera_name}"
-                            for camera_name in ["left", "right", "front"]
-                        ]
+                        [f"/image/{camera_name}" for camera_name in camera_names]
                     ),
                     row_shares=[2, 1],
                 ),
@@ -398,3 +401,5 @@ def main() -> None:
 if __name__ == "__main__":
     main()
     rr.log("piper", rr.TextDocument("episode", media_type="text/markdown"))
+
+    # python script/visualize.py --root /mnt/som --task passover-test --episode align_v0_interp_000000.h5
