@@ -10,10 +10,7 @@ import h5py
 import numpy as np
 from PIL import Image
 
-
-DEFAULT_CAMERAS = ("front", "left", "right")
-REQUIRED_CAMERA_DATASETS = ("cnt", "len", "raw")
-DEFAULT_TASK_RANGES = Path(__file__).with_name("task_ranges_smolvla.json")
+REQUIRED_CAMERA_ATTRS = ("cnt", "len", "raw")
 
 
 def import_lerobot_dataset():
@@ -37,7 +34,9 @@ def decode_compressed_image(root, camera_name, frame_index, offsets):
     try:
         image = Image.open(io.BytesIO(encoded.tobytes())).convert("RGB")
     except Exception as exc:
-        raise RuntimeError(f"Failed to decode {camera_name} frame {frame_index}") from exc
+        raise RuntimeError(
+            f"Failed to decode {camera_name} frame {frame_index}"
+        ) from exc
 
     # Match visualize.py and h5_to_3camera_mp4.py: this dataset displays
     # correctly when OpenCV-decoded bytes are interpreted as RGB.
@@ -59,11 +58,15 @@ def parse_camera_list(value):
         cameras = tuple(name.strip() for name in value.split(",") if name.strip())
 
     if not cameras:
-        raise argparse.ArgumentTypeError("--cameras must contain at least one camera name")
+        raise argparse.ArgumentTypeError(
+            "--cameras must contain at least one camera name"
+        )
 
     duplicates = sorted({name for name in cameras if cameras.count(name) > 1})
     if duplicates:
-        raise argparse.ArgumentTypeError(f"--cameras contains duplicate name(s): {duplicates}")
+        raise argparse.ArgumentTypeError(
+            f"--cameras contains duplicate name(s): {duplicates}"
+        )
 
     return cameras
 
@@ -74,7 +77,11 @@ def validate_cameras_for_file(h5_path, cameras):
             raise ValueError(f"{h5_path} is missing obs/image")
 
         available = sorted(root["obs/image"].keys())
-        missing = [camera_name for camera_name in cameras if camera_name not in root["obs/image"]]
+        missing = [
+            camera_name
+            for camera_name in cameras
+            if camera_name not in root["obs/image"]
+        ]
         if missing:
             raise ValueError(
                 f"{h5_path} is missing camera(s) {missing}; available cameras: {available}"
@@ -83,7 +90,7 @@ def validate_cameras_for_file(h5_path, cameras):
         for camera_name in cameras:
             camera_group = root[f"obs/image/{camera_name}"]
             missing_datasets = [
-                name for name in REQUIRED_CAMERA_DATASETS if name not in camera_group
+                name for name in REQUIRED_CAMERA_ATTRS if name not in camera_group
             ]
             if missing_datasets:
                 raise ValueError(
@@ -92,7 +99,9 @@ def validate_cameras_for_file(h5_path, cameras):
 
 
 def episode_length(root, cameras):
-    image_count = min(int(root[f"obs/image/{camera_name}/cnt"][0]) for camera_name in cameras)
+    image_count = min(
+        int(root[f"obs/image/{camera_name}/cnt"][0]) for camera_name in cameras
+    )
     qpos_count = min(
         int(root["act/qpos/left/cnt"][0]),
         int(root["act/qpos/right/cnt"][0]),
@@ -165,7 +174,9 @@ def load_task_ranges(path):
     if isinstance(data, dict):
         data = data.get("task_ranges")
     if not isinstance(data, list):
-        raise ValueError("--task-ranges must be a JSON list or an object with task_ranges")
+        raise ValueError(
+            "--task-ranges must be a JSON list or an object with task_ranges"
+        )
 
     task_ranges = []
     for index, item in enumerate(data):
@@ -175,16 +186,24 @@ def load_task_ranges(path):
             start = int(item["start"])
             end = int(item["end"])
         except KeyError as exc:
-            raise ValueError(f"--task-ranges item {index} is missing {exc.args[0]!r}") from exc
+            raise ValueError(
+                f"--task-ranges item {index} is missing {exc.args[0]!r}"
+            ) from exc
         except (TypeError, ValueError) as exc:
-            raise ValueError(f"--task-ranges item {index} has invalid start/end") from exc
+            raise ValueError(
+                f"--task-ranges item {index} has invalid start/end"
+            ) from exc
 
         task = item.get("task")
         if not isinstance(task, str) or not task.strip():
-            raise ValueError(f"--task-ranges item {index} must have a non-empty task string")
+            raise ValueError(
+                f"--task-ranges item {index} must have a non-empty task string"
+            )
 
         if start > end:
-            raise ValueError(f"--task-ranges item {index} has start > end: {start} > {end}")
+            raise ValueError(
+                f"--task-ranges item {index} has start > end: {start} > {end}"
+            )
         task_ranges.append((start, end, task))
 
     return task_ranges
@@ -205,7 +224,7 @@ def task_for_h5(h5_path, task_ranges, default_task=None):
     )
 
 
-def convert_episode(dataset, h5_path, task, cameras, action_offset_frames, max_frames=None):
+def convert_episode(dataset, h5_path, task, cameras, action_offset, max_frames=None):
     with h5py.File(h5_path, "r") as root:
         offsets = image_offsets(root, cameras)
         length = episode_length(root, cameras)
@@ -215,7 +234,7 @@ def convert_episode(dataset, h5_path, task, cameras, action_offset_frames, max_f
         qpos = load_qpos(root, length)
 
         for frame_index in range(length):
-            action_index = min(frame_index + action_offset_frames, length - 1)
+            action_index = min(frame_index + action_offset, length - 1)
 
             frame = {
                 "observation.state": qpos[frame_index],
@@ -268,7 +287,7 @@ def parse_args():
     parser.add_argument(
         "--task-ranges",
         type=Path,
-        default=DEFAULT_TASK_RANGES,
+        required=True,
         help=(
             "JSON task range config. Accepts either a list or an object with "
             "task_ranges. Range endpoints are inclusive."
@@ -277,7 +296,7 @@ def parse_args():
     parser.add_argument(
         "--cameras",
         type=parse_camera_list,
-        default=DEFAULT_CAMERAS,
+        default=["left", "right", "front"],
         help=(
             "Comma-separated camera names to convert. Only these cameras are written, "
             "for example front,left,right or back,left,right."
@@ -289,10 +308,10 @@ def parse_args():
         "--action-mode",
         choices=("current", "next"),
         default="next",
-        help="Compatibility option. Used only when --action-offset-frames is not set.",
+        help="Compatibility option. Used only when --action-offset is not set.",
     )
     parser.add_argument(
-        "--action-offset-frames",
+        "--action-offset",
         type=int,
         default=None,
         help=(
@@ -315,16 +334,18 @@ def parse_args():
 
 def main():
     args = parse_args()
-    if args.action_offset_frames is None:
-        action_offset_frames = 1 if args.action_mode == "next" else 0
+    if args.action_offset is None:
+        action_offset = 1 if args.action_mode == "next" else 0
     else:
-        action_offset_frames = args.action_offset_frames
-    if action_offset_frames < 0:
-        raise ValueError("--action-offset-frames must be >= 0")
+        action_offset = args.action_offset
+    if action_offset < 0:
+        raise ValueError("--action-offset must be >= 0")
 
     h5_files = iter_h5_files(args.input, args.pattern)
     if not h5_files:
-        raise FileNotFoundError(f"No H5 files found from {args.input} with {args.pattern}")
+        raise FileNotFoundError(
+            f"No H5 files found from {args.input} with {args.pattern}"
+        )
     task_ranges = load_task_ranges(args.task_ranges)
     cameras = args.cameras
 
@@ -333,7 +354,9 @@ def main():
 
     if args.output.exists():
         if not args.overwrite:
-            raise FileExistsError(f"{args.output} exists. Pass --overwrite to replace it.")
+            raise FileExistsError(
+                f"{args.output} exists. Pass --overwrite to replace it."
+            )
         shutil.rmtree(args.output)
 
     LeRobotDataset = import_lerobot_dataset()
@@ -358,21 +381,23 @@ def main():
             h5_path,
             task=task,
             cameras=cameras,
-            action_offset_frames=action_offset_frames,
+            action_offset=action_offset,
             max_frames=args.max_frames,
         )
         total_frames += length
-        print(f"saved episode {episode_index}: {h5_path.name}, frames={length}, task={task!r}")
+        print(
+            f"Saved episode {episode_index}: {h5_path.name}, frames={length}, task={task!r}"
+        )
 
     dataset.finalize()
-    print(f"converted {len(h5_files)} episodes, total_frames={total_frames}")
-    print(f"cameras: {','.join(cameras)}")
-    print(f"action_offset_frames: {action_offset_frames}")
-    print(f"output: {args.output}")
+    print(f"Converted {len(h5_files)} episodes, total_frames={total_frames}")
+    print(f"Camera name: {','.join(cameras)}")
+    print(f"Action offset: {action_offset}")
+    print(f"Output path: {args.output}")
 
     if args.push_to_hub:
         dataset.push_to_hub(
-            tags=["lerobot", "smolvla", "robotics"],
+            tags=["lerobot", "robotics"],
             license="apache-2.0",
             push_videos=not args.no_videos,
         )
