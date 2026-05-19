@@ -47,6 +47,9 @@ def rearrange(
         try:
             align_group = defaultdict(list)
             camera_names = list(camera_names)  # ordered
+            lor_camera_names = [
+                cname for cname in camera_names if cname in {"left", "right"}
+            ]
             for k1 in ["qpos", "epos", "image", "depth"]:
                 for k2 in camera_names:
                     key = f"{k1}_{k2}"
@@ -151,7 +154,7 @@ def rearrange(
                                     np.stack(eff_batch), 2, axis=1
                                 ),  # (C, 2H)
                             )
-                            for i, cname in enumerate(["left", "right"]):
+                            for i, cname in enumerate(lor_camera_names):
                                 writer.append(msg, k, cname, ichunk=i)
                             ts_batch, pos_batch, vel_batch, eff_batch = [
                                 [] for _ in range(4)
@@ -163,7 +166,7 @@ def rearrange(
                             qvel=np.split(np.stack(vel_batch), 2, axis=1),  # (C, 2H)
                             qeff=np.split(np.stack(eff_batch), 2, axis=1),  # (C, 2H)
                         )
-                        for i, cname in enumerate(["left", "right"]):
+                        for i, cname in enumerate(lor_camera_names):
                             writer.append(msg, k, cname, ichunk=i)
                 elif k == "epos" and interp:
                     timestamps = aligned_dict["timestamps"]
@@ -178,7 +181,7 @@ def rearrange(
                                     np.stack(pos_batch), 2, axis=1
                                 ),  # (C, 2H)
                             )
-                            for i, cname in enumerate(["left", "right"]):
+                            for i, cname in enumerate(lor_camera_names):
                                 writer.append(msg, k, cname, ichunk=i)
                             ts_batch, pos_batch, vel_batch, eff_batch = [
                                 [] for _ in range(4)
@@ -188,13 +191,13 @@ def rearrange(
                             ts=np.split(np.stack(ts_batch), 2, axis=1),  # (C, 2)
                             epos=np.split(np.stack(pos_batch), 2, axis=1),  # (C, 2H)
                         )
-                        for i, cname in enumerate(["left", "right"]):
+                        for i, cname in enumerate(lor_camera_names):
                             writer.append(msg, k, cname, ichunk=i)
                 elif k == "qpos":
                     ts_batch, pos_batch, vel_batch, eff_batch = [[] for _ in range(4)]
                     for _, (l, r) in enumerate(zip(*v)):
                         ts, pos, vel, eff = [[] for _ in range(4)]
-                        for c, i in zip(["left", "right"], [l, r]):
+                        for c, i in zip(lor_camera_names, [l, r]):
                             ts.append(root[f"/act/{k}/{c}/ts"][i])
                             pos.append(root[f"/act/{k}/{c}/raw"][i])
                             vel.append(root[f"/act/{k}/{c}/vel"][i])
@@ -216,7 +219,7 @@ def rearrange(
                                     np.stack(eff_batch), 2, axis=1
                                 ),  # (C, 2H)
                             )
-                            for i, cname in enumerate(["left", "right"]):
+                            for i, cname in enumerate(lor_camera_names):
                                 writer.append(msg, k, cname, ichunk=i)
                             ts_batch, pos_batch, vel_batch, eff_batch = [
                                 [] for _ in range(4)
@@ -228,13 +231,13 @@ def rearrange(
                             qvel=np.split(np.stack(vel_batch), 2, axis=1),  # (C, 2H)
                             qeff=np.split(np.stack(eff_batch), 2, axis=1),  # (C, 2H)
                         )
-                        for i, cname in enumerate(["left", "right"]):
+                        for i, cname in enumerate(lor_camera_names):
                             writer.append(msg, k, cname, ichunk=i)
                 elif k == "epos":
                     ts_batch, pos_batch = [[] for _ in range(2)]
                     for _, (l, r) in enumerate(zip(*v)):
                         ts, pos = [[] for _ in range(2)]
-                        for c, i in zip(["left", "right"], [l, r]):
+                        for c, i in zip(lor_camera_names, [l, r]):
                             ts.append(root[f"/act/{k}/{c}/ts"][i])
                             pos.append(root[f"/act/{k}/{c}/raw"][i])
                         ts_batch.append(np.array(ts))  # 2
@@ -246,7 +249,7 @@ def rearrange(
                                     np.stack(pos_batch), 2, axis=1
                                 ),  # (C, 2H)
                             )
-                            for i, cname in enumerate(["left", "right"]):
+                            for i, cname in enumerate(lor_camera_names):
                                 writer.append(msg, k, cname, ichunk=i)
                             ts_batch, pos_batch = [[] for _ in range(2)]
                     if len(ts_batch) > 0:
@@ -254,7 +257,7 @@ def rearrange(
                             ts=np.split(np.stack(ts_batch), 2, axis=1),  # (C, 2)
                             epos=np.split(np.stack(pos_batch), 2, axis=1),  # (C, 2H)
                         )
-                        for i, cname in enumerate(["left", "right"]):
+                        for i, cname in enumerate(lor_camera_names):
                             writer.append(msg, k, cname, ichunk=i)
         except Exception as e:
             traceback.print_exc()

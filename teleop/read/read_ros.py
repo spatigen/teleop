@@ -140,16 +140,16 @@ class RosOperator:
 
         if (
             len(self.master_arm_l_deque) == 0
-            or self.master_arm_l_deque[-1].header.stamp.to_sec() < frame_time
+            or self.master_arm_l_deque[-1].header.stamp.to_sec() < frametime
             or len(self.master_arm_r_deque) == 0
-            or self.master_arm_r_deque[-1].header.stamp.to_sec() < frame_time
+            or self.master_arm_r_deque[-1].header.stamp.to_sec() < frametime
         ):
             return False
         if (
             len(self.master_eef_l_deque) == 0
-            or self.master_eef_l_deque[-1].header.stamp.to_sec() < frame_time
+            or self.master_eef_l_deque[-1].header.stamp.to_sec() < frametime
             or len(self.master_eef_r_deque) == 0
-            or self.master_eef_r_deque[-1].header.stamp.to_sec() < frame_time
+            or self.master_eef_r_deque[-1].header.stamp.to_sec() < frametime
         ):
             return False
 
@@ -174,26 +174,26 @@ class RosOperator:
                 ts_dict["depth"][name] = int(stamp.secs * 1e9 + stamp.nsecs)
                 depth_dict[name] = self.bridge.imgmsg_to_cv2(depth, "passthrough")
 
-        while self.master_arm_l_deque[0].header.stamp.to_sec() < frame_time:
+        while self.master_arm_l_deque[0].header.stamp.to_sec() < frametime:
             self.master_arm_l_deque.popleft()
         master_arm_l = self.master_arm_l_deque.popleft()
         stamp = master_arm_l.header.stamp
         stamp_l = int(stamp.secs * 1e9 + stamp.nsecs)
 
-        while self.master_arm_r_deque[0].header.stamp.to_sec() < frame_time:
+        while self.master_arm_r_deque[0].header.stamp.to_sec() < frametime:
             self.master_arm_r_deque.popleft()
         master_arm_r = self.master_arm_r_deque.popleft()
         stamp = master_arm_r.header.stamp
         stamp_r = int(stamp.secs * 1e9 + stamp.nsecs)
         ts_dict["qpos"]["raw"] = np.array([stamp_l, stamp_r])
 
-        while self.master_eef_l_deque[0].header.stamp.to_sec() < frame_time:
+        while self.master_eef_l_deque[0].header.stamp.to_sec() < frametime:
             self.master_eef_l_deque.popleft()
         master_eef_l = self.master_eef_l_deque.popleft()
         stamp = master_eef_l.header.stamp
         stamp_l = int(stamp.secs * 1e9 + stamp.nsecs)
 
-        while self.master_eef_r_deque[0].header.stamp.to_sec() < frame_time:
+        while self.master_eef_r_deque[0].header.stamp.to_sec() < frametime:
             self.master_eef_r_deque.popleft()
         master_eef_r = self.master_eef_r_deque.popleft()
         stamp = master_eef_r.header.stamp
