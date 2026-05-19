@@ -1,3 +1,4 @@
+import logging
 import argparse
 import traceback
 import numpy as np
@@ -82,7 +83,11 @@ def init_keyboard_listener():
                 ):
                     print("Space key pressed. Starting data recording...")
                     events["start_recording"] = True
-            elif key == keyboard.Key.esc:
+            elif (
+                key == keyboard.Key.esc
+                or key == keyboard.Key.ctrl_l
+                or key == keyboard.Key.ctrl_r
+            ):
                 print("Escape key pressed. Stopping data recording...")
                 events["stop_recording"] = True
                 events["in_recording"] = False

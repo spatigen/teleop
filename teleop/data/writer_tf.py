@@ -26,7 +26,7 @@ def save_data(args, timesteps, actions, eeposes, path):
 
     for camera_name in args.camera_names:
         data_dict[f"/obs/image/{camera_name}"] = []
-        if args.use_depth_image:
+        if args.use_depth:
             data_dict[f"/obs/depth/{camera_name}"] = []
 
     while actions:
@@ -44,7 +44,7 @@ def save_data(args, timesteps, actions, eeposes, path):
 
         for k, v in ts.observation["ts"].items():
             if k in {"image", "depth"}:
-                v = np.array(v[camera_name] for camera_name in args.camera_names)
+                v = np.array([v[camera_name] for camera_name in args.camera_names])
             else:
                 v = np.array(v["raw"])
             data_dict[f"/ts/{k}"].append(v)
@@ -53,7 +53,7 @@ def save_data(args, timesteps, actions, eeposes, path):
             data_dict[f"/obs/image/{camera_name}"].append(
                 ts.observation["image"][camera_name]
             )
-            if args.use_depth_image:
+            if args.use_depth:
                 data_dict[f"/obs/depth/{camera_name}"].append(
                     ts.observation["depth"][camera_name]
                 )
@@ -110,7 +110,7 @@ def save_data(args, timesteps, actions, eeposes, path):
                     compression_opts=4,
                 )
 
-        if args.use_depth_image:
+        if args.use_depth:
             depth = obs.create_group("depth")
             for camera_name in args.camera_names:
                 _ = depth.create_dataset(

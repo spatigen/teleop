@@ -83,10 +83,10 @@ def parse_arguments():
     )
     parser.add_argument(
         "--camera_names",
-        action="store",
-        type=str,
+        nargs="+",
         help="camera_names",
         default=["left", "right", "front", "back"],
+        choices=["left", "right", "front", "back"],
         required=False,
     )
 
@@ -195,8 +195,7 @@ def parse_arguments():
     # async threads for image, depth, robot
     parser.add_argument(
         "--sync",
-        action="store",
-        type=bool,
+        action="store_true",
         help="synchronous writers",
         default=False,
         required=False,
@@ -205,16 +204,14 @@ def parse_arguments():
     # collect depth image
     parser.add_argument(
         "--raw",
-        action="store",
-        type=bool,
+        action="store_true",
         help="save raw data",
         default=False,
         required=False,
     )
     parser.add_argument(
         "--online",
-        action="store",
-        type=bool,
+        action="store_true",
         help="online matching",
         default=False,
         required=False,
@@ -229,16 +226,14 @@ def parse_arguments():
     )
     parser.add_argument(
         "--use_depth",
-        action="store",
-        type=bool,
+        action="store_true",
         help="record depth image",
         default=False,
         required=False,
     )
     parser.add_argument(
         "--depth_as_reference",
-        action="store",
-        type=bool,
+        action="store_true",
         help="depth image as reference",
         default=False,
         required=False,

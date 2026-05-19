@@ -22,6 +22,7 @@ class HDF5WriterSync:
         chunk_size=128,
         compress=False,
         use_depth=False,
+        camera_names={},
     ):
         self.chunk_size = chunk_size
         self.use_depth = use_depth
@@ -269,14 +270,17 @@ class HDF5WriterSync:
             if not write:
                 break
 
+    def stopevent(self):
+        self.stop_event.set()
+
     def recording(self):
         return self.record
 
     def start(self):
         self.thread.start()
 
-    def close(self):
-        self.stop_event.set()
+    def close(self, **kwargs):
+        self.stopevent()
         self.thread.join()
 
         self.raw.flush()

@@ -211,11 +211,11 @@ class HDF5Dataset:
                                 camera_names=camera_names,
                             )
                         if step < qpos_max_step:
-                            ns = root["/act/qpos/left/ts"][i]
+                            ns = root["/act/qpos/left/ts"][step]
                             rr.set_time("left_qpos_time", timestamp=ns / 1e9)
                             self.log_qpos_dict(step, root, raw=True)
                         if step < epos_max_step:
-                            ns = root["/act/epos/left/ts"][i]
+                            ns = root["/act/epos/left/ts"][step]
                             rr.set_time("left_epos_time", timestamp=ns / 1e9)
                             self.log_epos_dict(step, root, raw=True)
             else:  # elif False: # aligned

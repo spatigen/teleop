@@ -81,7 +81,7 @@ class RosOperator:
     def enable_raw(self, name):
         with self.lock:
             assert not self.record
-            writer_cls = HDF5Writersync if self.args.sync else HDF5WriterAsync
+            writer_cls = HDF5WriterSync if self.args.sync else HDF5WriterAsync
             self.writer = writer_cls(
                 f"{self.args.root}/{self.args.task}/{name}",
                 w=self.args.width,

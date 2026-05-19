@@ -1,4 +1,5 @@
 import os
+import traceback
 
 from teleop.util import *
 from teleop.data import *
@@ -45,6 +46,7 @@ def main():
             listener.stop()
         close_operator(operator)
     except Exception:
+        traceback.print_exc()
         close_operator(operator)
 
 

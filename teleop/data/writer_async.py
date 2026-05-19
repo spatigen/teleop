@@ -395,7 +395,7 @@ class HDF5WriterAsync:
                         len_list.append(0)
             ts = np.array(ts_list)
             # data = np.stack(raw_list)
-            if not (self.compress > 0):
+            if not (self.compress > 0) or primary == "depth":
                 data = np.stack(raw_list)
             else:
                 data = np.frombuffer(raw_buffer, dtype=np.uint8)  # .copy() # shared mem

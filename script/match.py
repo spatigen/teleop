@@ -358,8 +358,7 @@ def main():
     )
     parser.add_argument(
         "--interp",
-        action="store",
-        type=bool,
+        action="store_true",
         help="interp",
         default=False,
         required=False,

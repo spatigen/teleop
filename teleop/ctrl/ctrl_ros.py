@@ -94,7 +94,7 @@ class RosOperator:
 
         array_to_stamped_pose(eef_state_msg, state_l)
         self.puppet_arm_l_publisher.publish(eef_state_msg)
-        array_to_stamped_pose(eef_state_msg, state_l)
+        array_to_stamped_pose(eef_state_msg, state_r)
         self.puppet_arm_r_publisher.publish(eef_state_msg)
 
     def puppet_arm_publish_continuous(self, state_l, state_r):
@@ -276,7 +276,7 @@ class RosOperator:
             len(self.puppet_eef_l_deque) == 0
             or self.puppet_eef_l_deque[-1].header.stamp.to_sec() < frametime
             or len(self.puppet_eef_r_deque) == 0
-            or self.puppet_eef_r_deque[-1].header.stamp.to_sec() < frametime,
+            or self.puppet_eef_r_deque[-1].header.stamp.to_sec() < frametime
         ):
             return False
 
