@@ -2,7 +2,29 @@ import os
 import sys
 import time
 import rospy
+import logging
 import numpy as np
+
+
+def read_frame(args, ros_operator, echo=True):
+    rate = rospy.Rate(args.publish_rate)
+    while True and not rospy.is_shutdown():
+        result = (
+            ros_operator.read_frame()
+        )  # (image_dict, depth_dict, puppet_arm_l, puppet_arm_r)
+        if not result:
+            if echo:
+                logging.warning("syn fail")
+                echo = False
+            rate.sleep()
+            continue
+        echo = True
+        return {
+            "image_dict": result[0],
+            "depth_dict": result[1],
+            "puppet_arm_l": result[2],
+            "puppet_arm_r": result[3],
+        }
 
 
 def joint_ctrl(args, ros_operator, policy):
@@ -63,7 +85,9 @@ def joint_ctrl(args, ros_operator, policy):
         while t < args.max_publish_step and not rospy.is_shutdown():
             if t >= max_t:
                 pre_action = action
-                out_action = policy.infer(args, ros_operator, pre_action)
+                obs_state = read_frame(args, ros_operator)
+                outputs = policy.infer(args, pre_action=pre_action, **obs_state)
+                out_action = outputs["actions"]
                 if out_action is not None:
                     max_t = t + args.lookahead
                     if args.aggregate:

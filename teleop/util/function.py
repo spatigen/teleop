@@ -1,7 +1,19 @@
+import torch
+import random
 import argparse
 import traceback
 import numpy as np
 from functools import cache
+
+
+def set_seed(seed) -> None:
+    """Set seed for reproducibility."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def stamped_pose_to_array(pose):
