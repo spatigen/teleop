@@ -228,7 +228,7 @@ def parse_arguments():
         action="store",
         type=int,
         help="",
-        default=40,
+        default=30,
         required=False,
     )
     parser.add_argument(
@@ -236,7 +236,15 @@ def parse_arguments():
         action="store",
         type=int,
         help="",
-        default=5000,
+        default=3000,
+        required=False,
+    )
+    parser.add_argument(
+        "--num_flow_step",
+        action="store",
+        type=int,
+        help="",
+        default=8,
         required=False,
     )
     parser.add_argument(
@@ -334,4 +342,7 @@ if __name__ == "__main__":
         test(args)
     else:
         main(args)
+    # python -m teleop.ctrl.ctrl_client --host 10.2.152.17 --port 8202 --test
     # python -m teleop.ctrl.ctrl_client --host 10.2.152.17 --port 8202 --test --ping
+    # python -m teleop.ctrl.ctrl_client --host 10.2.152.17 --port 8202 --instruction "Pick up the banana with the left hand, hand it to the right, and place it in the blue cup."
+    # python -m teleop.ctrl.ctrl_client --host 10.2.152.17 --port 8202 --instruction "Pick up the banana with the left hand, hand it to the right, and place it in the blue cup." --camera_names left right back

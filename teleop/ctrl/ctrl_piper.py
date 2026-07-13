@@ -110,7 +110,8 @@ def joint_ctrl(args, ros_operator, policy):
                     raw_action = out_action[:, t % args.chunk_size]
             action = policy.post_process(raw_action[0])
             action_l, action_r = action[:7], action[7:14]
-            ros_operator.puppet_arm_publish(action_l, action_r)
+            # ros_operator.puppet_arm_publish(action_l, action_r)
+            ros_operator.puppet_arm_publish_continuous(action_l, action_r)
             rate.sleep()
             t += 1
 

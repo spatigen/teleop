@@ -62,7 +62,7 @@ class PiperPolicy(Policy):
         puppet_arm_l: np.ndarray = None,
         puppet_arm_r: np.ndarray = None,
         instruction: str = None,
-        num_flow_steps: int = 15,
+        num_flow_step: int = None,
     ) -> requests.Response:
         if data is not None:
             return self._infer(data=data, ping=ping)
@@ -78,7 +78,7 @@ class PiperPolicy(Policy):
         data = {
             "cameras": {self.camera_key_mapping[k]: v for k, v in image_dict.items()},
             "instruction": (instruction or args.instruction),
-            "num_steps": num_flow_steps,
+            "num_steps": (num_flow_step or args.num_flow_step),
             "state": robot_state,
         }
 
@@ -89,5 +89,5 @@ class PiperPolicy(Policy):
         actions = response["actions"]
         if actions.ndim == 2:
             response["actions"] = actions[None]
-        # logging.info(f"Actions: {actions} {actions.shape}\nTime delta (ms): {dt_ms}")
+        print(f"Actions: {actions} {actions.shape}\nTime delta (ms): {dt_ms}")
         return response

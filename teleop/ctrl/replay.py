@@ -345,4 +345,4 @@ if __name__ == "__main__":
         euler_ctrl(args)
     else:
         joint_ctrl(args)
-    # python -m teleop.ctrl.replay --root /mnt/som --task passover-test --episode align_v0_interp^C00000.h5 --only_pub_master --ee
+    # python -m teleop.ctrl.replay --root /mnt/som --task passover-test --episode align_v0_interp_00000.h5 --only_pub_master --ee
